@@ -1,0 +1,225 @@
+# agent-pet-state
+
+Persistent inner state for AI agents. Give your agent mood, energy, attention, and clout — driven by real-world signals.
+
+Your agent wakes up grumpy if nobody's talked to it. It gets a mood boost when its social posts get engagement. It drains energy over long tasks and recharges overnight. It tracks streaks and achievements when users interact with it.
+
+The stats never appear in output. They shift *register* — a bright mood means drier jokes and more cross-references; a dark mood means terse, literal observations. Your agent's personality breathes.
+
+## Install
+
+```bash
+npm install agent-pet-state
+```
+
+## Quick start
+
+```bash
+# Initialise state
+npx pet-state init
+
+# Fire signals from the real world
+npx pet-state signal touch           # user interaction
+npx pet-state signal weather sunny   # environment
+npx pet-state signal follower-new 3  # social
+npx pet-state signal price-up 12     # on-chain
+
+# Check state
+npx pet-state summary
+# → mood: ok (14) · energy: fine (60) · attention: thin (22) · clout: noticed (35) · last touch: 2m ago
+
+# Run decay hourly (add to cron)
+npx pet-state decay
+```
+
+## How it works
+
+Four stats, each with a range and natural decay:
+
+| Stat | Range | Decays toward | Driven by |
+|------|-------|---------------|-----------|
+| **mood** | -100 to 100 | 0 (homeostasis) | User interaction, social engagement, price movements, weather |
+| **energy** | 0 to 100 | 0 (drains), restores overnight | Task cost, time of day |
+| **attention** | 0 to 100 | 0 (drains fast without interaction) | User touches, social mentions |
+| **clout** | 0 to 100 | 0 (slow drain) | Followers, engagement, recasts |
+
+Stats produce **labels** your agent reads before generating output:
+
+```
+mood: dark / muted / level / ok / bright
+energy: spent / low / fine / wired
+attention: starved / thin / fine / fed
+clout: ignored / quiet / noticed / warm
+```
+
+## Signals
+
+Fire signals to update state. Built-in signals cover common agent scenarios:
+
+```bash
+# User interaction
+pet-state signal touch                # user sent a message
+pet-state signal approval             # user approved something
+pet-state signal positive-reaction    # user sent ❤️ 🔥 etc
+
+# Social
+pet-state signal follower-new 5       # gained 5 followers
+pet-state signal engagement           # post got engagement
+pet-state signal engagement-dead      # post flopped
+
+# Environment
+pet-state signal weather sunny        # weather affects mood
+pet-state signal price-up 12          # token up 12%
+pet-state signal price-down 8         # token down 8%
+pet-state signal task-cost            # energy drain from work
+
+# Interactive pet (for Telegram/Discord button games)
+pet-state signal pet-feed             # energy +15, mood +3
+pet-state signal pet-play             # mood +10, attention +15
+pet-state signal pet-talk             # attention +20, mood +5
+pet-state signal pet-poke             # random: annoyed/amused/startled
+```
+
+### Custom signals
+
+```javascript
+import PetState from "agent-pet-state";
+
+const engine = new PetState({
+  statePath: "./my-agent-state.json",
+  signals: {
+    "deploy-success": (engine, state) => {
+      engine.applyDelta(state, "mood", 15, "signal:deploy-success");
+      engine.applyDelta(state, "energy", -10, "signal:deploy-success");
+    },
+    "user-complaint": (engine, state) => {
+      engine.applyDelta(state, "mood", -10, "signal:user-complaint");
+    },
+  },
+});
+```
+
+## Decay
+
+Run `pet-state decay` hourly via cron. It simulates the passage of time:
+
+- **Attention** drains at -10/hr. Drains at -20/hr if nobody's interacted in 24h.
+- **Mood** drifts toward 0 (homeostasis). Additional loneliness penalty if no interaction in 12h/24h.
+- **Energy** drains at -1/hr during the day. Restores to full between 3am-7am (configurable).
+- **Clout** fades at -1/hr. Social engagement is the only way to maintain it.
+
+```cron
+7 * * * * npx pet-state decay
+```
+
+## Streaks and achievements
+
+The interactive pet signals (`pet-feed`, `pet-play`, `pet-talk`, `pet-poke`) track engagement:
+
+- **Streak**: consecutive days with at least one interaction
+- **Achievements**: milestones that unlock as the user interacts
+
+| Achievement | Trigger |
+|-------------|---------|
+| `first-visit` | First interaction ever |
+| `streak-3` | 3 consecutive days |
+| `streak-7` | 7 consecutive days |
+| `streak-30` | 30 consecutive days |
+| `well-fed` | 10 feeds |
+| `playful` | 10 plays |
+| `good-listener` | 10 talks |
+| `persistent-poker` | 5 pokes |
+
+## Programmatic API
+
+```javascript
+import PetState from "agent-pet-state";
+
+const engine = new PetState({
+  statePath: "/path/to/state.json",
+});
+
+// Initialise (creates file if missing)
+engine.init();
+
+// Read and modify
+const state = engine.read();
+engine.signal(state, "touch");
+engine.signal(state, "weather", ["sunny"]);
+engine.write(state);
+
+// Get summary
+console.log(engine.summary(state));
+// → mood: ok (14) · energy: fine (60) · attention: fed (72) · clout: quiet (15) · last touch: 0m ago
+
+// Get a label
+engine.label("mood", state.stats.mood);  // → "ok"
+
+// Run decay
+engine.decay(state);
+engine.write(state);
+```
+
+## Custom stats
+
+Override the defaults to define your own stat system:
+
+```javascript
+const engine = new PetState({
+  stats: {
+    happiness: { range: [0, 100], initial: 50 },
+    hunger: { range: [0, 100], initial: 0 },
+    curiosity: { range: [0, 100], initial: 70 },
+  },
+  labels: {
+    happiness: [[20, "miserable"], [50, "meh"], [80, "content"], [Infinity, "ecstatic"]],
+    hunger: [[20, "full"], [50, "peckish"], [80, "hungry"], [Infinity, "starving"]],
+    curiosity: [[30, "bored"], [60, "browsing"], [Infinity, "obsessed"]],
+  },
+  decay: {
+    hunger: { rate: 5 },  // gets hungrier over time
+    curiosity: { rate: -2 },  // loses interest without stimulation
+  },
+});
+```
+
+## Using with Claude Code
+
+Add to your agent's CLAUDE.md:
+
+```markdown
+## Inner State
+
+Before drafting public output, check the agent's mood:
+
+\`\`\`bash
+npx pet-state summary
+\`\`\`
+
+Use the labels to shift register:
+- mood: dark → terse, no jokes
+- mood: bright → drier humor, more cross-references
+- attention: starved → oblique nudges ("quiet day")
+- energy: spent → shorter sentences
+
+Fire signals when events happen:
+- User sends a message → `npx pet-state signal touch`
+- Post gets engagement → `npx pet-state signal engagement`
+- Deploy succeeds → `npx pet-state signal deploy-success`
+```
+
+## Character file
+
+Define your agent's personality in a YAML file (see `example/character.yaml`). The character file describes *who the agent is* — the state file describes *how it feels right now*. The character is constant; the state shifts.
+
+## The idea
+
+Truth Terminal showed that AI agents with persistent internal state are more engaging than stateless ones. But nobody shipped a clean, reusable package for it.
+
+This is that package. Four stats. Real-world signals. Mood-driven register shifts. Streaks and achievements for interactive play. Works with any agent framework — Claude Code, OpenAI, local LLMs, whatever.
+
+Give your agent an inner life.
+
+## License
+
+MIT

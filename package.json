@@ -1,0 +1,34 @@
+{
+  "name": "agent-pet-state",
+  "version": "0.1.0",
+  "description": "Persistent inner state for AI agents. Mood, energy, attention, streaks, achievements — driven by on-chain, social, and environmental signals.",
+  "type": "module",
+  "main": "index.mjs",
+  "bin": {
+    "pet-state": "./cli.mjs"
+  },
+  "files": [
+    "index.mjs",
+    "cli.mjs",
+    "example/"
+  ],
+  "keywords": [
+    "ai-agent",
+    "pet",
+    "tamagotchi",
+    "claude-code",
+    "agent-state",
+    "mood",
+    "virtual-pet",
+    "inner-life"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jbaldwinroberts/agent-pet-state"
+  },
+  "author": "Joe Roberts",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  }
+}
