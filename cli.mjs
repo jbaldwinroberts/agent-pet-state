@@ -96,6 +96,27 @@ try {
       console.log(engine.summary(s));
       break;
     }
+    case "stage": {
+      const s = engine.read();
+      const stg = engine.stage(s);
+      const total = (s.pet?.feedCount || 0) + (s.pet?.playCount || 0) + (s.pet?.talkCount || 0) + (s.pet?.pokeCount || 0);
+      const streak = s.pet?.streak || 0;
+      const achievements = s.pet?.achievements || [];
+      console.log(`${stg.emoji} ${stg.name} — ${stg.description}`);
+      console.log(`interactions: ${total} · streak: ${streak} days · achievements: ${achievements.length}`);
+      if (achievements.length > 0) console.log(`  ${achievements.join(", ")}`);
+      const stages = engine.stages;
+      const idx = stages.indexOf(stg);
+      if (idx < stages.length - 1) {
+        const next = stages[idx + 1];
+        const needTotal = Math.max(0, next.totalRequired - total);
+        const needStreak = Math.max(0, (next.streakRequired || 0) - streak);
+        console.log(`next: ${next.emoji} ${next.name} — need ${needTotal} more interactions${needStreak > 0 ? `, ${needStreak} more streak days` : ""}`);
+      } else {
+        console.log("max stage reached");
+      }
+      break;
+    }
     case "signals": {
       const s = new PetState();
       console.log("Available signals:");

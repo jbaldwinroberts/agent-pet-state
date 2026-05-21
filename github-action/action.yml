@@ -1,0 +1,23 @@
+name: "Agent Pet State Signal"
+description: "Fire a signal to your agent's pet state from CI/CD. Deploy success → mood boost. Build failure → mood drop."
+inputs:
+  signal:
+    description: "Signal name (e.g. deploy-success, build-failure, touch)"
+    required: true
+  args:
+    description: "Optional signal arguments (e.g. percentage for price signals)"
+    required: false
+    default: ""
+  state-file:
+    description: "Path to state.json"
+    required: false
+    default: "./state.json"
+runs:
+  using: "composite"
+  steps:
+    - name: Fire signal
+      shell: bash
+      run: |
+        npx agent-pet-state signal ${{ inputs.signal }} ${{ inputs.args }}
+      env:
+        PET_STATE_FILE: ${{ inputs.state-file }}

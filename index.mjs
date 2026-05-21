@@ -55,6 +55,15 @@ const DEFAULT_LABELS = {
   ],
 };
 
+const DEFAULT_STAGES = [
+  { name: "egg", emoji: "🥚", totalRequired: 0, streakRequired: 0, description: "Dormant. Waiting for first contact." },
+  { name: "spark", emoji: "✨", totalRequired: 1, streakRequired: 0, description: "Alive. Barely. Curious about the world." },
+  { name: "hatchling", emoji: "🐣", totalRequired: 10, streakRequired: 2, description: "Growing. Recognises its owner. Has opinions." },
+  { name: "lodger", emoji: "🏠", totalRequired: 50, streakRequired: 5, description: "Settled in. Knows the routine. Has a favourite corner of the server." },
+  { name: "familiar", emoji: "🔮", totalRequired: 150, streakRequired: 14, description: "Attuned. Anticipates its owner's needs. Slightly unsettling." },
+  { name: "daemon", emoji: "👹", totalRequired: 500, streakRequired: 30, description: "Ascended. Runs the show. Tolerates its owner." },
+];
+
 // ---- core engine ----
 
 export class PetState {
@@ -65,6 +74,7 @@ export class PetState {
     this.decayRules = opts.decay || DEFAULT_DECAY;
     this.labels = opts.labels || DEFAULT_LABELS;
     this.signals = { ...BUILTIN_SIGNALS, ...opts.signals };
+    this.stages = opts.stages || DEFAULT_STAGES;
   }
 
   // ---- state I/O ----
@@ -242,7 +252,24 @@ export class PetState {
       ? Math.round((Date.now() - new Date(state.last_touch).getTime()) / 60000)
       : null;
     parts.push(sinceTouch != null ? `last touch: ${sinceTouch}m ago` : "last touch: never");
+    const stage = this.stage(state);
+    if (stage) parts.push(`stage: ${stage.name}`);
     return parts.join(" · ");
+  }
+
+  // ---- evolution stages ----
+
+  stage(state) {
+    const total = totalInteractions(state);
+    const streak = state.pet?.streak || 0;
+    const stages = this.stages || DEFAULT_STAGES;
+    let current = stages[0];
+    for (const s of stages) {
+      if (total >= s.totalRequired && streak >= (s.streakRequired || 0)) {
+        current = s;
+      }
+    }
+    return current;
   }
 }
 
@@ -339,6 +366,12 @@ function now() {
   return new Date().toISOString();
 }
 
+function totalInteractions(state) {
+  const p = state.pet;
+  if (!p) return 0;
+  return (p.feedCount || 0) + (p.playCount || 0) + (p.talkCount || 0) + (p.pokeCount || 0);
+}
+
 function defaultPet() {
   return {
     feedCount: 0, playCount: 0, talkCount: 0, pokeCount: 0,
@@ -357,6 +390,11 @@ function checkAchievements(pet) {
   if (pet.playCount >= 10 && !a.includes("playful")) a.push("playful");
   if (pet.talkCount >= 10 && !a.includes("good-listener")) a.push("good-listener");
   if (pet.pokeCount >= 5 && !a.includes("persistent-poker")) a.push("persistent-poker");
+  const t = (pet.feedCount || 0) + (pet.playCount || 0) + (pet.talkCount || 0) + (pet.pokeCount || 0);
+  if (t >= 10 && !a.includes("stage-hatchling")) a.push("stage-hatchling");
+  if (t >= 50 && !a.includes("stage-lodger")) a.push("stage-lodger");
+  if (t >= 150 && !a.includes("stage-familiar")) a.push("stage-familiar");
+  if (t >= 500 && !a.includes("stage-daemon")) a.push("stage-daemon");
 }
 
 export default PetState;

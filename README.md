@@ -112,6 +112,38 @@ Run `pet-state decay` hourly via cron. It simulates the passage of time:
 7 * * * * npx pet-state decay
 ```
 
+## Evolution stages
+
+Your agent evolves based on total interactions and streak length:
+
+| Stage | Emoji | Interactions | Streak | Description |
+|-------|-------|-------------|--------|-------------|
+| **egg** | 🥚 | 0 | 0 | Dormant. Waiting for first contact. |
+| **spark** | ✨ | 1 | 0 | Alive. Barely. Curious about the world. |
+| **hatchling** | 🐣 | 10 | 2 days | Growing. Recognises its owner. Has opinions. |
+| **lodger** | 🏠 | 50 | 5 days | Settled in. Knows the routine. |
+| **familiar** | 🔮 | 150 | 14 days | Attuned. Anticipates its owner's needs. Slightly unsettling. |
+| **daemon** | 👹 | 500 | 30 days | Ascended. Runs the show. Tolerates its owner. |
+
+```bash
+npx pet-state stage
+# → 🐣 hatchling — Growing. Recognises its owner. Has opinions.
+#   interactions: 23 · streak: 4 days · achievements: 3
+#   next: 🏠 lodger — need 27 more interactions, 1 more streak days
+```
+
+Custom stages:
+
+```javascript
+const engine = new PetState({
+  stages: [
+    { name: "seed", emoji: "🌱", totalRequired: 0, description: "Just planted." },
+    { name: "sprout", emoji: "🌿", totalRequired: 20, streakRequired: 3, description: "Growing." },
+    { name: "tree", emoji: "🌳", totalRequired: 100, streakRequired: 14, description: "Rooted." },
+  ],
+});
+```
+
 ## Streaks and achievements
 
 The interactive pet signals (`pet-feed`, `pet-play`, `pet-talk`, `pet-poke`) track engagement:
@@ -211,6 +243,32 @@ Fire signals when events happen:
 ## Character file
 
 Define your agent's personality in a YAML file (see `example/character.yaml`). The character file describes *who the agent is* — the state file describes *how it feels right now*. The character is constant; the state shifts.
+
+## GitHub Actions
+
+Fire signals from your CI/CD pipeline. Your agent's mood tracks your deploy health.
+
+```yaml
+# .github/workflows/deploy.yml
+jobs:
+  deploy:
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install
+      - run: npm run deploy
+      - name: Signal deploy success
+        if: success()
+        run: npx agent-pet-state signal approval
+        env:
+          PET_STATE_FILE: ./state.json
+      - name: Signal deploy failure
+        if: failure()
+        run: npx agent-pet-state signal engagement-dead
+        env:
+          PET_STATE_FILE: ./state.json
+```
+
+Every green build boosts your agent's mood. Every red build dampens it. Your agent's personality reflects the health of your codebase.
 
 ## The idea
 
