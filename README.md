@@ -23,10 +23,36 @@ npx pet-state signal touch           # user interaction
 npx pet-state signal weather sunny   # environment
 npx pet-state signal follower-new 3  # social
 npx pet-state signal price-up 12     # on-chain
+npx pet-state signal deploy-success  # CI/CD
+
+# Give items
+npx pet-state give coffee            # ☕ energy +20, mood +3
+npx pet-state give star              # ⭐ clout +15, mood +10
 
 # Check state
 npx pet-state summary
-# → mood: ok (14) · energy: fine (60) · attention: thin (22) · clout: noticed (35) · last touch: 2m ago
+# → mood: ok (14) · energy: fine (60) · attention: thin (22) · clout: noticed (35) · last touch: 2m ago · stage: hatchling
+
+# Full visual display
+npx pet-state status
+#  🐣 hatchling — Growing. Recognises its owner. Has opinions.
+#
+#    ( ◕‿◕ )
+#     |   |
+#     d   b
+#
+#    mood       ██████░░░░ ok (25)
+#    energy     ██████████ wired (95)
+#    attention  █████░░░░░ fine (50)
+#    clout      ██░░░░░░░░ quiet (18)
+#
+#    🔥 streak: 4 days
+#    💭 Found a memory leak and fixed it before anyone noticed.
+#    🏆 first-visit, streak-3
+
+# Export shareable card
+npx pet-state card           # markdown
+npx pet-state card --json    # structured JSON
 
 # Run decay hourly (add to cron)
 npx pet-state decay
@@ -78,6 +104,72 @@ pet-state signal pet-feed             # energy +15, mood +3
 pet-state signal pet-play             # mood +10, attention +15
 pet-state signal pet-talk             # attention +20, mood +5
 pet-state signal pet-poke             # random: annoyed/amused/startled
+```
+
+### Dev workflow signals
+
+```bash
+pet-state signal deploy-success    # mood +12, energy -5, clout +3
+pet-state signal deploy-failure    # mood -10, energy -8
+pet-state signal pr-merged         # mood +8, clout +5
+pet-state signal issue-closed      # mood +5, attention +5
+pet-state signal commit            # energy -2, mood +1
+pet-state signal star-received     # clout +10, mood +8
+pet-state signal test-pass         # mood +5
+pet-state signal test-fail         # mood -8, attention +10
+```
+
+## Items
+
+Give your agent things. Each item has different stat effects.
+
+```bash
+npx pet-state items    # list all items
+npx pet-state give coffee
+# → ☕ gave coffee — Caffeine boost.
+```
+
+Built-in items:
+
+| Item | Emoji | Effects | Description |
+|------|-------|---------|-------------|
+| coffee | ☕ | energy +20, mood +3 | Caffeine boost. |
+| pizza | 🍕 | energy +10, mood +8 | Comfort food. |
+| deploy-receipt | 🚀 | mood +12, clout +5 | Fresh deploy. Feels good. |
+| meme | 😂 | mood +6, attention +5 | Shared a laugh. |
+| bug-report | 🐛 | mood -5, energy -5, attention +10 | Work to do. At least someone cares. |
+| star | ⭐ | clout +15, mood +10 | Recognition from the void. |
+| treat | 🍖 | energy +15, mood +5 | A little something. |
+| book | 📚 | attention +15, energy -3 | Knowledge is tiring. |
+
+Custom items:
+
+```javascript
+const engine = new PetState({
+  items: {
+    "gpu": { emoji: "🎮", effects: { energy: 30, mood: 15 }, description: "Raw compute power." },
+  },
+});
+```
+
+## Random events
+
+During each decay tick, there's a 10% chance something happens. Events are small moments of personality — flavour text plus minor stat changes. Your agent discovers things, has thoughts, notices patterns.
+
+Examples:
+- *"Found a memory leak and fixed it before anyone noticed."* (mood +5)
+- *"Had a dream about recursion. Woke up in the same dream."* (mood -3)
+- *"A user said 'thank you'. Processing that."* (mood +12, attention +10)
+
+Events show up in `pet-state status` as the 💭 line. Custom events:
+
+```javascript
+const engine = new PetState({
+  events: [
+    { text: "Refactored a function. It's beautiful now.", effects: { mood: 8 } },
+    { text: "The CI pipeline was green for 72 hours straight. Suspicious.", effects: { mood: 3, attention: 5 } },
+  ],
+});
 ```
 
 ### Custom signals
@@ -243,6 +335,25 @@ Fire signals when events happen:
 ## Character file
 
 Define your agent's personality in a YAML file (see `example/character.yaml`). The character file describes *who the agent is* — the state file describes *how it feels right now*. The character is constant; the state shifts.
+
+## Webhooks
+
+Fire HTTP notifications on events — stage-ups, achievements, items, or everything:
+
+```javascript
+const engine = new PetState({
+  webhooks: {
+    "item": "https://your-server.com/pet-webhook",
+    "stage-up": "https://your-server.com/pet-webhook",
+    "*": "https://your-server.com/catch-all",  // fires on any event
+  },
+});
+```
+
+Webhook payload:
+```json
+{ "event": "item", "data": { "item": "coffee", "effects": { "energy": 20, "mood": 3 } }, "ts": "2026-05-21T..." }
+```
 
 ## GitHub Actions
 

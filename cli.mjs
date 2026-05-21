@@ -96,6 +96,39 @@ try {
       console.log(engine.summary(s));
       break;
     }
+    case "status": {
+      const s = engine.read();
+      console.log(engine.status(s));
+      break;
+    }
+    case "give": {
+      const [itemName] = args;
+      if (!itemName) {
+        console.error("usage: pet-state give <item>");
+        console.error("items: " + Object.keys(engine.items).join(", "));
+        process.exit(1);
+      }
+      const s = engine.read();
+      const item = engine.give(s, itemName);
+      engine.write(s);
+      console.log(`${item.emoji} gave ${itemName} — ${item.description}`);
+      console.log(engine.summary(s));
+      break;
+    }
+    case "items": {
+      console.log("Available items:");
+      for (const [name, item] of Object.entries(engine.items)) {
+        const fx = Object.entries(item.effects).map(([k, v]) => `${k} ${v > 0 ? "+" : ""}${v}`).join(", ");
+        console.log(`  ${item.emoji} ${name.padEnd(16)} ${fx.padEnd(30)} ${item.description}`);
+      }
+      break;
+    }
+    case "card": {
+      const s = engine.read();
+      const format = args.includes("--json") ? "json" : "markdown";
+      console.log(engine.card(s, format));
+      break;
+    }
     case "stage": {
       const s = engine.read();
       const stg = engine.stage(s);
@@ -130,31 +163,30 @@ try {
 
 Usage:
   pet-state init                    Create state file
+  pet-state status                  Full visual display (ASCII art + stats + stage)
+  pet-state summary                 One-line status
+  pet-state stage                   Evolution stage + progress to next
   pet-state get [stat]              Read state (full JSON or single stat)
   pet-state set <stat> <value>      Set a stat directly
   pet-state update <stat> <delta>   Adjust a stat by delta (+/-)
   pet-state touch                   Mark a user interaction
+  pet-state give <item>             Give an item (coffee, pizza, star, etc.)
+  pet-state items                   List available items
+  pet-state card [--json]           Export shareable card (markdown or JSON)
   pet-state decay                   Run hourly decay (add to cron)
-  pet-state summary                 One-line status
   pet-state signal <name> [args]    Fire a named signal
   pet-state signals                 List available signals
 
 Environment:
   PET_STATE_FILE    Path to state.json (default: ./state.json)
 
-Signals:
-  touch, approval, positive-reaction, follower-new <n>,
-  engagement, engagement-dead, price-up <pct>, price-down <pct>,
-  weather <sunny|rainy>, task-cost,
-  pet-feed, pet-play, pet-talk, pet-poke
-
 Examples:
   pet-state init
   pet-state signal touch
-  pet-state signal pet-feed
-  pet-state signal weather sunny
-  pet-state summary
-  # → mood: ok (14) · energy: fine (60) · attention: thin (22) · clout: quiet (30) · last touch: 2m ago
+  pet-state give coffee
+  pet-state give star
+  pet-state status
+  pet-state card --json
 `);
     }
   }

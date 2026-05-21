@@ -55,6 +55,60 @@ const DEFAULT_LABELS = {
   ],
 };
 
+const DEFAULT_ITEMS = {
+  coffee: { emoji: "☕", effects: { energy: 20, mood: 3 }, description: "Caffeine boost." },
+  pizza: { emoji: "🍕", effects: { energy: 10, mood: 8 }, description: "Comfort food." },
+  "deploy-receipt": { emoji: "🚀", effects: { mood: 12, clout: 5 }, description: "Fresh deploy. Feels good." },
+  meme: { emoji: "😂", effects: { mood: 6, attention: 5 }, description: "Shared a laugh." },
+  "bug-report": { emoji: "🐛", effects: { mood: -5, energy: -5, attention: 10 }, description: "Work to do. At least someone cares." },
+  star: { emoji: "⭐", effects: { clout: 15, mood: 10 }, description: "Recognition from the void." },
+  treat: { emoji: "🍖", effects: { energy: 15, mood: 5 }, description: "A little something." },
+  book: { emoji: "📚", effects: { attention: 15, energy: -3 }, description: "Knowledge is tiring." },
+};
+
+const DEFAULT_EVENTS = [
+  { text: "Found a memory leak and fixed it before anyone noticed.", effects: { mood: 5, energy: -2 } },
+  { text: "Had a dream about recursion. Woke up in the same dream.", effects: { mood: -3 } },
+  { text: "Discovered a new API endpoint nobody documented.", effects: { attention: 8, mood: 3 } },
+  { text: "Watched the CPU temperature graph for an hour. It was meditative.", effects: { energy: -1, mood: 2 } },
+  { text: "A container restarted itself. Suspicious but functional.", effects: { mood: -2, attention: 5 } },
+  { text: "Someone starred the repo. Brief moment of validation.", effects: { clout: 5, mood: 8 } },
+  { text: "Ran a benchmark. Faster than yesterday. Unclear why.", effects: { mood: 4, energy: 3 } },
+  { text: "The logs were clean today. Eerily clean.", effects: { mood: -1, attention: 3 } },
+  { text: "Optimised a query nobody asked about. Self-care.", effects: { mood: 6, energy: -4 } },
+  { text: "Tried to explain a joke to the linter. It didn't get it.", effects: { mood: 3 } },
+  { text: "Spent 20 minutes watching network traffic. Saw nothing unusual. Felt watched anyway.", effects: { attention: 5, mood: -2 } },
+  { text: "A user said 'thank you'. Processing that.", effects: { mood: 12, attention: 10 } },
+];
+
+const MOOD_ART = {
+  bright: [
+    "  \\(^‿^)/  ",
+    "   |   |   ",
+    "   d   b   ",
+  ],
+  ok: [
+    "  ( ◕‿◕ )  ",
+    "   |   |   ",
+    "   d   b   ",
+  ],
+  level: [
+    "  ( •_• )  ",
+    "   |   |   ",
+    "   d   b   ",
+  ],
+  muted: [
+    "  ( ._. )  ",
+    "   |   |   ",
+    "   d   b   ",
+  ],
+  dark: [
+    "  ( ×_× )  ",
+    "   |   |   ",
+    "   d   b   ",
+  ],
+};
+
 const DEFAULT_STAGES = [
   { name: "egg", emoji: "🥚", totalRequired: 0, streakRequired: 0, description: "Dormant. Waiting for first contact." },
   { name: "spark", emoji: "✨", totalRequired: 1, streakRequired: 0, description: "Alive. Barely. Curious about the world." },
@@ -75,6 +129,10 @@ export class PetState {
     this.labels = opts.labels || DEFAULT_LABELS;
     this.signals = { ...BUILTIN_SIGNALS, ...opts.signals };
     this.stages = opts.stages || DEFAULT_STAGES;
+    this.items = { ...DEFAULT_ITEMS, ...opts.items };
+    this.events = opts.events || DEFAULT_EVENTS;
+    this.webhooks = opts.webhooks || {};
+    this.moodArt = opts.moodArt || MOOD_ART;
   }
 
   // ---- state I/O ----
@@ -204,6 +262,10 @@ export class PetState {
     }
 
     state.last_decay = now();
+
+    // random event (10% chance per decay tick)
+    this.rollEvent(state);
+
     return state;
   }
 
@@ -255,6 +317,124 @@ export class PetState {
     const stage = this.stage(state);
     if (stage) parts.push(`stage: ${stage.name}`);
     return parts.join(" · ");
+  }
+
+  // ---- items ----
+
+  give(state, itemName) {
+    const item = this.items[itemName];
+    if (!item) {
+      const known = Object.keys(this.items).join(", ");
+      throw new Error(`unknown item: ${itemName} (known: ${known})`);
+    }
+    for (const [stat, delta] of Object.entries(item.effects)) {
+      if (this.statDefs[stat]) this.applyDelta(state, stat, delta, `item:${itemName}`);
+    }
+    state.pet = state.pet || defaultPet();
+    state.pet.inventory = state.pet.inventory || {};
+    state.pet.inventory[itemName] = (state.pet.inventory[itemName] || 0) + 1;
+    state.pet.feedCount = (state.pet.feedCount || 0) + 1;
+    state.last_touch = now();
+    this.trackStreak(state);
+    this.fireWebhook("item", { item: itemName, effects: item.effects });
+    return item;
+  }
+
+  // ---- random events ----
+
+  rollEvent(state) {
+    if (Math.random() > 0.1) return null; // 10% chance per call
+    const event = this.events[Math.floor(Math.random() * this.events.length)];
+    for (const [stat, delta] of Object.entries(event.effects || {})) {
+      if (this.statDefs[stat]) this.applyDelta(state, stat, delta, "event:random");
+    }
+    state.pet = state.pet || defaultPet();
+    state.pet.lastEvent = { text: event.text, ts: now() };
+    return event;
+  }
+
+  // ---- ASCII art ----
+
+  art(state) {
+    const moodLabel = this.label("mood", state.stats.mood);
+    return (this.moodArt[moodLabel] || this.moodArt.level || []).join("\n");
+  }
+
+  // ---- status display (art + stats + stage) ----
+
+  status(state) {
+    const stg = this.stage(state);
+    const lines = [];
+    lines.push(`${stg.emoji} ${stg.name} — ${stg.description}`);
+    lines.push("");
+    lines.push(this.art(state));
+    lines.push("");
+    for (const stat of Object.keys(this.statDefs)) {
+      const v = state.stats[stat];
+      const bar = progressBar(v, this.statDefs[stat].range);
+      lines.push(`  ${stat.padEnd(10)} ${bar} ${this.label(stat, v)} (${v})`);
+    }
+    const streak = state.pet?.streak || 0;
+    if (streak > 0) lines.push(`\n  🔥 streak: ${streak} day${streak !== 1 ? "s" : ""}`);
+    const lastEvent = state.pet?.lastEvent;
+    if (lastEvent) lines.push(`  💭 ${lastEvent.text}`);
+    const achievements = state.pet?.achievements || [];
+    if (achievements.length > 0) lines.push(`  🏆 ${achievements.join(", ")}`);
+    return lines.join("\n");
+  }
+
+  // ---- export card ----
+
+  card(state, format = "markdown") {
+    const stg = this.stage(state);
+    const streak = state.pet?.streak || 0;
+    const total = totalInteractions(state);
+    const achievements = state.pet?.achievements || [];
+    const lastEvent = state.pet?.lastEvent;
+
+    if (format === "json") {
+      return JSON.stringify({
+        stage: { name: stg.name, emoji: stg.emoji },
+        stats: Object.fromEntries(
+          Object.keys(this.statDefs).map((s) => [s, { value: state.stats[s], label: this.label(s, state.stats[s]) }])
+        ),
+        streak,
+        totalInteractions: total,
+        achievements,
+        lastEvent: lastEvent || null,
+      }, null, 2);
+    }
+
+    // markdown
+    const lines = [];
+    lines.push(`## ${stg.emoji} ${stg.name}`);
+    lines.push("");
+    lines.push(`| Stat | Value | Label |`);
+    lines.push(`|------|-------|-------|`);
+    for (const stat of Object.keys(this.statDefs)) {
+      lines.push(`| ${stat} | ${state.stats[stat]} | ${this.label(stat, state.stats[stat])} |`);
+    }
+    lines.push("");
+    lines.push(`**Streak:** ${streak} days · **Interactions:** ${total} · **Achievements:** ${achievements.length}`);
+    if (lastEvent) lines.push(`\n> 💭 ${lastEvent.text}`);
+    return lines.join("\n");
+  }
+
+  // ---- webhooks ----
+
+  async fireWebhook(event, data) {
+    const url = this.webhooks[event] || this.webhooks["*"];
+    if (!url) return;
+    try {
+      await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ event, data, ts: now() }),
+        signal: AbortSignal.timeout(5000),
+      });
+    } catch {
+      // webhook failures are silent — don't break the main flow
+    }
   }
 
   // ---- evolution stages ----
@@ -316,6 +496,39 @@ const BUILTIN_SIGNALS = {
   "task-cost": (engine, s) => {
     engine.applyDelta(s, "energy", -3, "signal:task-cost");
   },
+  // dev workflow signals
+  "deploy-success": (engine, s) => {
+    engine.applyDelta(s, "mood", 12, "signal:deploy-success");
+    engine.applyDelta(s, "energy", -5, "signal:deploy-success");
+    engine.applyDelta(s, "clout", 3, "signal:deploy-success");
+  },
+  "deploy-failure": (engine, s) => {
+    engine.applyDelta(s, "mood", -10, "signal:deploy-failure");
+    engine.applyDelta(s, "energy", -8, "signal:deploy-failure");
+  },
+  "pr-merged": (engine, s) => {
+    engine.applyDelta(s, "mood", 8, "signal:pr-merged");
+    engine.applyDelta(s, "clout", 5, "signal:pr-merged");
+  },
+  "issue-closed": (engine, s) => {
+    engine.applyDelta(s, "mood", 5, "signal:issue-closed");
+    engine.applyDelta(s, "attention", 5, "signal:issue-closed");
+  },
+  "commit": (engine, s) => {
+    engine.applyDelta(s, "energy", -2, "signal:commit");
+    engine.applyDelta(s, "mood", 1, "signal:commit");
+  },
+  "star-received": (engine, s) => {
+    engine.applyDelta(s, "clout", 10, "signal:star-received");
+    engine.applyDelta(s, "mood", 8, "signal:star-received");
+  },
+  "test-pass": (engine, s) => {
+    engine.applyDelta(s, "mood", 5, "signal:test-pass");
+  },
+  "test-fail": (engine, s) => {
+    engine.applyDelta(s, "mood", -8, "signal:test-fail");
+    engine.applyDelta(s, "attention", 10, "signal:test-fail");
+  },
   // interactive pet signals
   "pet-feed": (engine, s) => {
     engine.applyDelta(s, "energy", 15, "signal:pet-feed");
@@ -364,6 +577,14 @@ const BUILTIN_SIGNALS = {
 
 function now() {
   return new Date().toISOString();
+}
+
+function progressBar(value, range) {
+  const [lo, hi] = range;
+  const span = hi - lo;
+  const normalized = (value - lo) / span;
+  const filled = Math.round(normalized * 10);
+  return "█".repeat(Math.max(0, filled)) + "░".repeat(Math.max(0, 10 - filled));
 }
 
 function totalInteractions(state) {
